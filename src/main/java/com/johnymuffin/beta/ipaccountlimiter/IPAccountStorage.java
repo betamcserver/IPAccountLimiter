@@ -1,11 +1,9 @@
 package com.johnymuffin.beta.ipaccountlimiter;
 
-
-
-import org.json.simple.JSONArray;
-import org.json.simple.JSONObject;
-import org.json.simple.parser.JSONParser;
-import org.json.simple.parser.ParseException;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
 
 import java.io.File;
 import java.io.FileReader;
@@ -14,7 +12,7 @@ import java.io.IOException;
 import java.util.UUID;
 
 public class IPAccountStorage {
-    private JSONObject jsonData;
+    private JsonObject jsonData;
     private File storageFile;
     private int accountTimeout;
     private IPAccountLimiter plugin;
@@ -29,8 +27,8 @@ public class IPAccountStorage {
             storageFile.getParentFile().mkdirs();
             try (FileWriter file = new FileWriter(storageFile)) {
                 plugin.logInfo("Generating new storage.json file");
-                jsonData = new JSONObject();
-                file.write(jsonData.toJSONString());
+                jsonData = new JsonObject();
+                file.write(jsonData.toString());
                 file.flush();
             } catch (IOException e) {
                 e.printStackTrace();
@@ -39,35 +37,34 @@ public class IPAccountStorage {
 
         try {
             plugin.logInfo("Reading storage.json file");
-            JSONParser parser = new JSONParser();
-            jsonData = (JSONObject) parser.parse(new FileReader(storageFile));
-        } catch (ParseException e) {
+            jsonData = (JsonObject) JsonParser.parseReader(new FileReader(storageFile));
+        } catch (JsonParseException e) {
             plugin.logInfo("storage.json file is corrupt: " + e + ": " + e.getMessage());
-            jsonData = new JSONObject();
+            jsonData = new JsonObject();
             saveData();
         } catch (Exception e) {
             System.out.println("Error reading storage.json, changing to memory only cache: " + e + ": " + e.getMessage());
-            jsonData = new JSONObject();
+            jsonData = new JsonObject();
         }
 
 
     }
 
-    private JSONArray getIPArray(String ip) {
-        if (jsonData.containsKey(ip)) {
-            return (JSONArray) jsonData.get(ip);
+    private JsonArray getIPArray(String ip) {
+        if (jsonData.has(ip)) {
+            return jsonData.get(ip).getAsJsonArray();
         }
-        return new JSONArray();
+        return new JsonArray();
     }
 
 
     public int otherAccounts(UUID uuid, String ip) {
         int count = 0;
-        JSONArray ipArray = getIPArray(ip);
+        JsonArray ipArray = getIPArray(ip);
         for (int i = 0; i < ipArray.size(); i++) {
-            JSONObject userObject = (JSONObject) ipArray.get(i);
-            if (userObject.containsKey("unix") && Long.valueOf(String.valueOf(userObject.get("unix"))) > ((System.currentTimeMillis() / 1000L) - accountTimeout)) {
-                if (!(userObject.containsKey("uuid") && userObject.get("uuid").equals(uuid.toString()))) {
+            JsonObject userObject = ipArray.get(i).getAsJsonObject();
+            if (userObject.has("unix") && userObject.get("unix").getAsLong() > ((System.currentTimeMillis() / 1000L) - accountTimeout)) {
+                if (!(userObject.has("uuid") && userObject.get("uuid").getAsString().equals(uuid.toString()))) {
                     count = count + 1;
                 }
 
@@ -78,17 +75,17 @@ public class IPAccountStorage {
 
 
     public void updateUserDetails(UUID uuid, String ip) {
-        if (!jsonData.containsKey(ip)) {
+        if (!jsonData.has(ip)) {
             addUserEntry(uuid, ip);
         }
-        JSONArray ipArray = getIPArray(ip);
+        JsonArray ipArray = getIPArray(ip);
         for (int i = 0; i < ipArray.size(); i++) {
-            JSONObject userObject = (JSONObject) ipArray.get(i);
-            if (userObject.containsKey("uuid") && userObject.get("uuid").equals(uuid.toString())) {
-                userObject.put("unix", (System.currentTimeMillis() / 1000L));
+            JsonObject userObject = ipArray.get(i).getAsJsonObject();
+            if (userObject.has("uuid") && userObject.get("uuid").getAsString().equals(uuid.toString())) {
+                userObject.addProperty("unix", (System.currentTimeMillis() / 1000L));
                 ipArray.remove(i);
                 ipArray.add(userObject);
-                jsonData.put(ip, ipArray);
+                jsonData.add(ip, ipArray);
                 return;
             }
         }
@@ -96,7 +93,7 @@ public class IPAccountStorage {
     }
 
     public boolean deleteIPRecords(String ip) {
-        if (!jsonData.containsKey(ip)) {
+        if (!jsonData.has(ip)) {
             return false;
         }
         jsonData.remove(ip);
@@ -106,12 +103,12 @@ public class IPAccountStorage {
 
 
     private void addUserEntry(UUID uuid, String ip) {
-        JSONArray ipObject = getIPArray(ip);
-        JSONObject userObject = new JSONObject();
-        userObject.put("uuid", uuid.toString());
-        userObject.put("unix", (System.currentTimeMillis() / 1000L));
-        ipObject.add(userObject);
-        jsonData.put(ip, ipObject);
+        JsonArray ipArray = getIPArray(ip);
+        JsonObject userObject = new JsonObject();
+        userObject.addProperty("uuid", uuid.toString());
+        userObject.addProperty("unix", (System.currentTimeMillis() / 1000L));
+        ipArray.add(userObject);
+        jsonData.add(ip, ipArray);
     }
 
 
@@ -123,7 +120,7 @@ public class IPAccountStorage {
     private void saveJsonArray() {
         try (FileWriter file = new FileWriter(storageFile)) {
             System.out.println("Saving storage.json for IP Account Limiter");
-            file.write(jsonData.toJSONString());
+            file.write(jsonData.toString());
             file.flush();
         } catch (IOException e) {
             e.printStackTrace();
