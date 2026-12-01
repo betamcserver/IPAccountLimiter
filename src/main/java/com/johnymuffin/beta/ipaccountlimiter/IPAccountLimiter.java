@@ -38,6 +38,7 @@ public class IPAccountLimiter extends JavaPlugin implements CommandExecutor {
         IPAccountListener ipAccountListener = new IPAccountListener(plugin);
         Bukkit.getServer().getPluginManager().registerEvent(Event.Type.PLAYER_LOGIN, ipAccountListener, Event.Priority.Low, plugin);
         Bukkit.getServer().getPluginManager().registerEvent(Event.Type.PLAYER_JOIN, ipAccountListener, Event.Priority.Low, plugin);
+        Bukkit.getServer().getPluginManager().registerEvents(new ProfileMigrationListener(plugin), plugin);
         Bukkit.getPluginCommand("ipremove").setExecutor(this);
     }
 

@@ -1,6 +1,7 @@
 package com.johnymuffin.beta.ipaccountlimiter;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
@@ -9,6 +10,10 @@ import java.io.File;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public class IPAccountStorage {
@@ -111,6 +116,40 @@ public class IPAccountStorage {
         jsonData.add(ip, ipArray);
     }
 
+
+    /**
+     * Builds an index of all stored entries by UUID string. The index is only
+     * valid until the stored data is modified by something other than
+     * {@link #rekeyEntries(Map, UUID, UUID)}.
+     */
+    public Map<String, List<JsonObject>> buildUuidIndex() {
+        Map<String, List<JsonObject>> index = new HashMap<>();
+        for (Map.Entry<String, JsonElement> ipEntry : jsonData.entrySet()) {
+            if (!ipEntry.getValue().isJsonArray()) continue;
+            for (JsonElement element : ipEntry.getValue().getAsJsonArray()) {
+                if (!element.isJsonObject()) continue;
+                JsonObject userObject = element.getAsJsonObject();
+                if (userObject.has("uuid")) {
+                    index.computeIfAbsent(userObject.get("uuid").getAsString(), k -> new ArrayList<>()).add(userObject);
+                }
+            }
+        }
+        return index;
+    }
+
+    /**
+     * Replaces {@code oldId} with {@code newId} in all entries of the index,
+     * without saving. The caller must make sure that no entries exist for
+     * {@code newId}.
+     */
+    public void rekeyEntries(Map<String, List<JsonObject>> index, UUID oldId, UUID newId) {
+        List<JsonObject> entries = index.remove(oldId.toString());
+        if (entries == null) return;
+        for (JsonObject userObject : entries) {
+            userObject.addProperty("uuid", newId.toString());
+        }
+        index.put(newId.toString(), entries);
+    }
 
     public void saveData() {
         saveJsonArray();
